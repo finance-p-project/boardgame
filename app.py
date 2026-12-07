@@ -153,8 +153,9 @@ CORNER = ("bl", "tl", "tr", "br")  # 나는 왼쪽 아래, AI는 시계 방향�
 SECTOR_DARK = ("#1b5fae", "#c4541c", "#00866b", "#b87d00", "#c25585", "#006611")
 
 STAGE_CSS = """<style>
-.stage{position:relative;width:100%;aspect-ratio:100/72;container-type:inline-size;overflow:hidden;border-radius:14px;
-  background:radial-gradient(ellipse at 50% 45%,#f4fbff 0%,#d7ecfa 45%,#a9d3f0 100%);font-family:system-ui,sans-serif}
+.stage{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:min(100vw,calc(100vh * 100 / 72));aspect-ratio:100/72;
+  container-type:inline-size;overflow:hidden;font-family:system-ui,sans-serif}
 .stage .grid{position:absolute;left:50%;top:53%;display:grid;grid-template-columns:repeat(7,7.6cqw);
   grid-template-rows:repeat(7,7.6cqw);gap:.35cqw;padding:.9cqw;border-radius:1cqw;background:#b07a5a;
   box-shadow:.5cqw .5cqw 0 #8a5a40,1cqw 1cqw 0 #74472f,1.6cqw 1.6cqw 2cqw #0004;
@@ -212,7 +213,7 @@ def grid_cell(i: int) -> tuple[int, int]:
     return 7, i - 17
 
 
-def board_html(d: Demo) -> str:
+def board_html(d: Demo, info: bool = True) -> str:
     """비스듬히 기울인 마름모 보드 + 네 모서리 참가자 판."""
     focus = d.moves[-1]["p"] if d.phase == "ai" and d.moves else HUMAN  # 방금 움직인 참가자
     tiles = []
@@ -240,6 +241,7 @@ def board_html(d: Demo) -> str:
     year = d.year if d.phase == "yearend" else min(d.year + 1, d.cfg.years)  # 결과 화면에서는 방금 끝난 해
     news = "".join(f"<div class='nw'>📰 {describe_card(k)}</div>" for k in d.events) \
         or "<div class='nw none'>올해 뉴스는 아직 없어요</div>"
+    show_info = info
     info = f"<div class='info'><div class='yr'>{year}년차 <small>/ {d.cfg.years}년</small></div>{news}</div>"
 
     W = d.wealth()
@@ -257,7 +259,7 @@ def board_html(d: Demo) -> str:
                    f"{pct(W[p] / d.cfg.start_cash - 1)}</div></div></div>"
                    f"<div class='rank'>{rk[p]}위</div></div>")
     return (STAGE_CSS + f"<div class='stage'><div class='grid'>{''.join(tiles)}<div class='mid'></div></div>"
-            f"{info}{panels}</div>")
+            f"{info if show_info else ''}{panels}</div>")
 
 
 # ── 이동 기록 (사람·AI 공통) ─────────────────────────────────────────────
@@ -458,9 +460,10 @@ def ai_panel(d: Demo) -> None:
     done = nxt >= len(PLAYERS)
     last_roll = d.roll + 1 >= d.cfg.rolls_per_year
     if not done:
-        st.button(f"▶ {PLAYER_TAG[nxt]} {PLAYER_NAME[nxt]} 차례 보기", type="primary", on_click=d.ai_step,
+        c1, c2 = st.columns([3, 2])
+        c1.button(f"▶ {PLAYER_TAG[nxt]} {PLAYER_NAME[nxt]} 차례", type="primary", on_click=d.ai_step,
                   width="stretch")
-        st.button("⏩ 남은 AI 한 번에 보기", on_click=d.ai_all, width="stretch")
+        c2.button("⏩ 한 번에", on_click=d.ai_all, width="stretch")
     else:
         st.button("다음: 상반기 결과로 ▶" if last_roll else "다음: 내 차례 ▶", type="primary",
                   on_click=d.end_round, width="stretch")
@@ -629,24 +632,44 @@ def setup() -> None:
 
 
 # ── 게임 화면 ───────────────────────────────────────────────────────────────
+FULLSCREEN_CSS = """<style>
+/* 게임 화면: Streamlit 머리말·여백을 없애고 보드가 화면을 채운다 */
+[data-testid="stHeader"],[data-testid="stToolbar"],[data-testid="stDecoration"]{display:none !important}
+[data-testid="stMainBlockContainer"]{padding:0 !important;max-width:100% !important}
+[data-testid="stAppViewContainer"],.stApp{background:radial-gradient(ellipse at 50% 45%,#f4fbff 0%,#d7ecfa 45%,#a9d3f0 100%)}
+/* 지금 할 일: 보드 가운데 떠 있는 카드 */
+.st-key-hud{position:fixed !important;left:50%;top:53%;transform:translate(-50%,-50%);z-index:50;
+  width:min(380px,29vw);max-height:46vh;overflow-y:auto;background:#ffffffe8;border-radius:14px;
+  padding:10px 14px 4px;box-shadow:0 10px 28px #1c2b3a33;backdrop-filter:blur(4px)}
+.st-key-hud:has(.wide-hud){width:min(600px,46vw);max-height:72vh}
+.st-key-hud [data-testid="stVerticalBlock"]{gap:.45rem}
+.st-key-hud h4{font-size:17px !important;padding:2px 0 !important}
+.st-key-hud .chips{display:none}
+.st-key-hud .turn{padding:6px 10px;margin:2px 0}
+.st-key-hud .turn .dice{font-size:28px}
+.st-key-hud .turn .res{font-size:14px;margin-top:3px}
+.st-key-hud [data-testid="stCaptionContainer"]{font-size:12px}
+.hudtop{display:flex;justify-content:space-between;align-items:baseline;color:#1c2b3a}
+.hudtop .y{font-size:18px;font-weight:800}.hudtop .y small{font-size:13px;color:#5a6b7b;font-weight:600}
+.hudtop .s{font-size:13px;font-weight:700;color:#6a4ce2}
+.hudnews{font-size:12px;color:#4a5a6a;margin:2px 0 6px}
+</style>"""
+
+
 def game(d: Demo) -> None:
-    if not d.trained:
-        st.warning("학습된 AI 모델(models/main)이 없어 AI가 학습 전 상태로 둬요. "
-                   "`python -m boardgame.experiments`를 먼저 실행하세요.")
-    html(step_bar(d))
-    left, right = st.columns([13, 7], gap="medium")
-    with left:
-        html(board_html(d))
-        st.write("")
-        my_account(d)
-    with right:
-        with st.container(border=True):
-            action_panel(d)
-        recent_moves(d)
-    st.write("")
-    with st.expander("⚙️ 게임 정보"):
-        st.caption(f"판 번호 {d.seed} · 기간 {d.cfg.years}년")
-        st.button("처음으로 (새 게임)", on_click=lambda: st.session_state.pop("demo", None))
+    """보드가 화면을 채우고, 지금 할 일은 보드 가운데 카드 하나에만 나온다."""
+    html(FULLSCREEN_CSS)
+    html(board_html(d, info=False))
+    year = d.year if d.phase == "yearend" else min(d.year + 1, d.cfg.years)
+    news = " · ".join(f"📰 {describe_card(k)}" for k in d.events) or "올해 뉴스는 아직 없어요"
+    with st.container(key="hud"):
+        wide = "<span class='wide-hud'></span>" if d.phase in ("rebalance", "ai_rebalance") else ""
+        html(f"<div class='hudtop'><span class='y'>{year}년차 <small>/ {d.cfg.years}년</small></span>"
+             f"<span class='s'>{STEPS[STEP_OF[d.phase]]}</span></div><div class='hudnews'>{news}</div>{wide}")
+        if not d.trained:
+            st.caption("⚠️ 학습된 AI 모델이 없어 AI가 학습 전 상태로 둬요.")
+        action_panel(d)
+        st.button("처음으로", type="tertiary", on_click=lambda: st.session_state.pop("demo", None))
 
 
 def main() -> None:
