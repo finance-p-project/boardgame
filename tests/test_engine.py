@@ -70,31 +70,36 @@ def test_cost_accounting():
     cfg = GameConfig()
     game = Game(cfg, generate(cfg, [1]))
     w = np.full((1, N_STOCKS), 0.1)
-    game.rebalance(0, w)
-    # 전액 현금에서 전부 매수: 비용 = 0.2% × 매수액, 자산 = 시작 − 비용, 현금 0
-    cost = game.cost_total[0, 0]
-    assert np.isclose(cost, 0.002 * game.h.sum())
-    assert np.isclose(game.wealth()[0, 0], cfg.start_cash - cost)
-    assert abs(game.cash[0, 0]) < 1e-3
-    assert np.allclose(game.weights()[0, 0], 0.1)
+    # 시작: 수수료 없이 10%씩 들고 있고 현금 0
+    assert np.allclose(game.weights()[0], 0.1) and np.allclose(game.cash, 0)
+    assert np.isclose(game.wealth()[0, 0], cfg.start_cash) and game.cost_total.sum() == 0
     # 같은 비중으로 다시 조정하면 비용이 없다
     game.rebalance(0, w)
-    assert np.isclose(game.cost_total[0, 0], cost)
-    # 풀매도 → 전부 현금
+    assert game.cost_total[0, 0] == 0
+    # 풀매도 → 전부 현금, 비용 = 0.2% × 매도액
+    held = game.h[0, 0].sum()
     game.rebalance(0, np.zeros((1, N_STOCKS)))
-    assert np.allclose(game.h, 0) and np.isclose(game.cash[0, 0], game.wealth()[0, 0])
+    assert np.allclose(game.h[0, 0], 0) and np.isclose(game.cash[0, 0], game.wealth()[0, 0])
+    assert np.isclose(game.cost_total[0, 0], 0.002 * held)
+    # 현금에서 다시 10%씩 매수: 자산 = 매수 전 − 비용, 현금 0
+    before, c0 = game.wealth()[0, 0], game.cost_total[0, 0]
+    game.rebalance(0, w)
+    cost = game.cost_total[0, 0] - c0
+    assert np.isclose(cost, 0.002 * game.h[0, 0].sum())
+    assert np.isclose(game.wealth()[0, 0], before - cost) and abs(game.cash[0, 0]) < 1e-3
 
 
 def test_stock_square_trade_limited_by_cash():
     cfg = GameConfig()
     game = Game(cfg, generate(cfg, [1]))
-    game.trade_stock(0, np.array([3]), np.array([1.0]))
+    start = game.h[0, 0, 4]
+    game.trade_stock(0, np.array([4]), np.array([0.5]))  # 시작은 현금 0이라 더 살 수 없다
+    assert np.isclose(game.h[0, 0, 4], start) and game.cost_total[0, 0] == 0
+    game.trade_stock(0, np.array([3]), np.array([0.0]))  # 전량 매도 → 현금이 생긴다
+    assert np.isclose(game.h[0, 0, 3], 0) and game.cash[0, 0] > 0
+    game.trade_stock(0, np.array([4]), np.array([1.0]))  # 생긴 현금 한도 안에서만 산다
     assert game.cash[0, 0] >= -1e-6 and game.cash[0, 0] < 1.0
     assert np.isclose(game.wealth()[0, 0], cfg.start_cash - game.cost_total[0, 0])
-    game.trade_stock(0, np.array([4]), np.array([0.5]))  # 현금이 없어 못 산다
-    assert np.isclose(game.h[0, 0, 4], 0, atol=1.0)
-    game.trade_stock(0, np.array([3]), np.array([0.0]))  # 전량 매도
-    assert np.isclose(game.h[0, 0, 3], 0)
 
 
 def test_return_statistics():

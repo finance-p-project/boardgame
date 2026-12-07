@@ -33,8 +33,9 @@ class Game:
         self.cfg, self.scn = cfg, scn
         B, P = scn.n_games, scn.n_players
         self.B, self.P = B, P
-        self.h = np.zeros((B, P, N_STOCKS))           # 종목별 보유액
-        self.cash = np.full((B, P), cfg.start_cash)
+        # 시작: 수수료 없이 이미 10종목을 똑같이(10%씩) 들고 있다. 현금 0.
+        self.h = np.full((B, P, N_STOCKS), cfg.start_cash / N_STOCKS)  # 종목별 보유액
+        self.cash = np.zeros((B, P))
         self.year, self.half = 0, 0
         self.ret_hist = np.zeros((B, 2, N_STOCKS))    # 최근 2개 반기 수익률 ([:,0]이 가장 최근)
         self.revealed = np.zeros((B, N_STOCKS))       # 올해 공개된 사건 효과 합계
