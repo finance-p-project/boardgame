@@ -89,17 +89,41 @@ def test_cost_accounting():
     assert np.isclose(game.wealth()[0, 0], before - cost) and abs(game.cash[0, 0]) < 1e-3
 
 
-def test_stock_square_trade_limited_by_cash():
+def test_stock_square_trade_funds_from_other_stocks():
+    """주식 칸: 현금이 모자라면 나머지 종목을 비율대로 팔아 사고, 팔면 나머지 종목을 비율대로 산다."""
     cfg = GameConfig()
     game = Game(cfg, generate(cfg, [1]))
-    start = game.h[0, 0, 4]
-    game.trade_stock(0, np.array([4]), np.array([0.5]))  # 시작은 현금 0이라 더 살 수 없다
-    assert np.isclose(game.h[0, 0, 4], start) and game.cost_total[0, 0] == 0
-    game.trade_stock(0, np.array([3]), np.array([0.0]))  # 전량 매도 → 현금이 생긴다
-    assert np.isclose(game.h[0, 0, 3], 0) and game.cash[0, 0] > 0
-    game.trade_stock(0, np.array([4]), np.array([1.0]))  # 생긴 현금 한도 안에서만 산다
-    assert game.cash[0, 0] >= -1e-6 and game.cash[0, 0] < 1.0
+    game.h[0, 0] = np.array([1, 1, 1, 2, 1, 1, 1, 1, 0.5, 0.5]) * 1e6  # 나머지 종목 비중이 서로 다르게
+    rest = np.arange(N_STOCKS) != 4
+
+    def ratios():
+        o = game.h[0, 0, rest]
+        return o / o.sum()
+
+    before = ratios()
+    game.trade_stock(0, np.array([4]), np.array([0.3]))     # 현금 0에서 30%로
+    assert np.isclose(game.weights()[0, 0, 4], 0.3)
+    assert np.allclose(ratios(), before) and abs(game.cash[0, 0]) < 1e-3
+    bought = 0.3 * game.wealth()[0, 0] - 1e6
+    # 수수료 = 0.2% × (산 금액 + 판 금액), 판 금액 = 산 금액 + 수수료
+    cost = game.cost_total[0, 0]
+    assert np.isclose(cost, 0.002 * (bought + bought + cost))
     assert np.isclose(game.wealth()[0, 0], cfg.start_cash - game.cost_total[0, 0])
+
+    game.trade_stock(0, np.array([4]), np.array([0.0]))     # 모두 팔기 → 나머지 종목에 비율대로
+    assert np.isclose(game.h[0, 0, 4], 0) and abs(game.cash[0, 0]) < 1e-3
+    assert np.allclose(ratios(), before)
+
+    # 현금이 있으면 현금을 먼저 쓴다
+    game.rebalance(0, np.full((1, N_STOCKS), 0.08))         # 현금 20%
+    held = game.h[0, 0].copy()
+    game.trade_stock(0, np.array([4]), np.array([0.18]))    # +10%p는 현금으로 충분
+    # 나머지 종목은 수수료만큼(0.2% × 산 금액)만 줄어든다
+    assert np.allclose(game.h[0, 0, rest], held[rest], rtol=1e-3) and game.cash[0, 0] > 0
+    # mask가 False인 판은 그대로
+    h0, c0 = game.h.copy(), game.cash.copy()
+    game.trade_stock(0, np.array([2]), np.array([0.5]), np.array([False]))
+    assert np.array_equal(game.h, h0) and np.array_equal(game.cash, c0)
 
 
 def test_return_statistics():
