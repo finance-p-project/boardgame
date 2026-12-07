@@ -32,7 +32,9 @@ SECTOR_COLOR = ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"
 CASH_COLOR = "#8a8a8a"
 STEPS = ("🎲 내 차례", "🤖 AI 차례", "📊 상반기 결과", "🧺 비중 정하기", "🤖 AI 비중", "📊 하반기 결과")
 STEP_OF = {"roll": 0, "act": 0, "ai": 1, "settle1": 2, "rebalance": 3, "ai_rebalance": 4, "yearend": 5}
-DICE = "⚀⚁⚂⚃⚄⚅"
+# 주사위 눈 위치 (3×3 칸의 행, 열)
+PIPS = {1: [(2, 2)], 2: [(1, 1), (3, 3)], 3: [(1, 1), (2, 2), (3, 3)], 4: [(1, 1), (1, 3), (3, 1), (3, 3)],
+        5: [(1, 1), (1, 3), (2, 2), (3, 1), (3, 3)], 6: [(1, 1), (1, 3), (2, 1), (2, 3), (3, 1), (3, 3)]}
 AUTO_DELAY = 1.4  # '자동으로 넘기기'에서 AI 한 명을 보여 주는 시간(초)
 YEAR_OPTIONS = {"3년 · 짧게": 3, "5년 · 보통": 5, "10년 · 전체": 10}
 
@@ -66,10 +68,23 @@ CSS = """<style>
 .yr{font-size:24px;font-weight:700}.ev{font-size:13px;margin:3px 0}
 .lgs{margin-top:10px;font-size:12px;line-height:2}
 .turn{border-left:6px solid #ccc;background:#fafafa;border-radius:8px;padding:10px 14px;margin:6px 0;color:#191919}
-.turn .dice{font-size:44px;line-height:1;letter-spacing:4px}
+.turn .dice{display:flex;gap:14px;padding:8px 4px 6px}
+/* 🎲 이모지처럼 생긴 입체 주사위: 흰 몸체, 보라 눈, 1은 빨간 눈. 앞면이 나온 눈. */
+.dw{display:inline-flex;gap:var(--g,12px);perspective:500px;vertical-align:middle}
+.die{--s:40px;width:var(--s);height:var(--s);position:relative;transform-style:preserve-3d;
+  transform:rotateX(-24deg) rotateY(-34deg);margin:calc(var(--s)*.12) calc(var(--s)*.18)}
+.die .fc{position:absolute;inset:0;border-radius:20%;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);
+  padding:13%;background:linear-gradient(150deg,#ffffff 0%,#f1eff8 60%,#e2deef 100%);
+  box-shadow:inset 0 0 0 1px #d9d4ea}
+.die .f1{transform:translateZ(calc(var(--s)/2))}
+.die .f2{transform:rotateX(90deg) translateZ(calc(var(--s)/2));filter:brightness(1.02)}
+.die .f3{transform:rotateY(90deg) translateZ(calc(var(--s)/2));filter:brightness(.86)}
+.die i{width:72%;height:72%;border-radius:50%;place-self:center;
+  background:radial-gradient(circle at 35% 35%,#7a5bd0,#3f2a8c)}
+.die i.one{width:88%;height:88%;background:radial-gradient(circle at 35% 35%,#ff7a9a,#d92f5a)}
 .turn .res{font-size:15px;margin-top:6px}.turn .why{font-size:12px;color:#666;margin-top:4px}
 .mrow{font-size:13px;padding:5px 0;border-bottom:1px solid #eee;color:#191919}
-.mrow .dice{font-size:20px;vertical-align:-3px}
+.mrow .dw{--g:4px;margin:0 2px}
 .chips{display:flex;gap:6px;margin:4px 0 8px}
 .chip{flex:1;text-align:center;font-size:12px;padding:4px;border-radius:14px;background:#f1f1f1;color:#999}
 .chip.done{background:#e8e3fb;color:#4b3aa8}.chip.now{background:#6a4ce2;color:#fff;font-weight:700}
@@ -300,16 +315,34 @@ def move_result(mv: dict) -> tuple[str, str]:
     return "아무 일도 없는 칸이에요", ""
 
 
+def die_face(n: int, cls: str) -> str:
+    pips = "".join(f"<i class='{'one' if n == 1 else ''}' style='grid-area:{r}/{c}'></i>" for r, c in PIPS[n])
+    return f"<div class='fc {cls}'>{pips}</div>"
+
+
+def die_html(n: int, size: int = 40) -> str:
+    """입체 주사위 하나. 앞면 = 나온 눈, 위·옆면은 실제 주사위처럼 맞닿을 수 있는 눈(마주 보는 면의 합 7)."""
+    order = (2, 3, 4, 5, 6, 1)  # 빨간 1은 앞면(나온 눈)에만 보이게 위·옆면에는 되도록 쓰지 않는다
+    top = next(t for t in order if t not in (n, 7 - n))
+    side = next(t for t in order if t not in (n, 7 - n, top, 7 - top))
+    return (f"<div class='die' style='--s:{size}px' title='{n}'>"
+            f"{die_face(top, 'f2')}{die_face(side, 'f3')}{die_face(n, 'f1')}</div>")
+
+
+def dice_html(a: int, b: int, size: int = 40) -> str:
+    return f"<span class='dw'>{die_html(a, size)}{die_html(b, size)}</span>"
+
+
 def move_html(mv: dict, big: bool = True) -> str:
     p = mv["p"]
     a, b = mv["dice"]
     what, why = move_result(mv)
     if not big:
-        return (f"<div class='mrow'>{tok(p)} <span class='dice'>{DICE[a - 1]}{DICE[b - 1]}</span> "
+        return (f"<div class='mrow'>{tok(p)} {dice_html(a, b, 16)} "
                 f"→ {place_name(mv['square'])} · {what}</div>")
     return (f"<div class='turn' style='border-left-color:{PLAYER_COLOR[p]}'>"
             f"<div><b>{who(p)}</b> 주사위</div>"
-            f"<div class='dice'>{DICE[a - 1]}{DICE[b - 1]}</div>"
+            f"<div class='dice'>{dice_html(a, b, 40)}</div>"
             f"<div class='sub'>{a} + {b} = {a + b}칸 이동 → <b>{place_name(mv['square'])}</b></div>"
             f"<div class='res'>{what}</div>" + (f"<div class='why'>💡 {why}</div>" if why else "") + "</div>")
 
@@ -646,7 +679,7 @@ FULLSCREEN_CSS = """<style>
 .st-key-hud h4{font-size:17px !important;padding:2px 0 !important}
 .st-key-hud .chips{display:none}
 .st-key-hud .turn{padding:6px 10px;margin:2px 0}
-.st-key-hud .turn .dice{font-size:28px}
+.st-key-hud .turn .dice{padding:4px 2px 2px}
 .st-key-hud .turn .res{font-size:14px;margin-top:3px}
 .st-key-hud [data-testid="stCaptionContainer"]{font-size:12px}
 .hudtop{display:flex;justify-content:space-between;align-items:baseline;color:#1c2b3a}
