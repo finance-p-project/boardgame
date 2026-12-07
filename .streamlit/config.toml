@@ -1,0 +1,10 @@
+[theme]
+# 보드와 참가자 판이 밝은 배경 기준으로 그려져 있어서 밝은 테마로 고정한다.
+base = "light"
+primaryColor = "#6a4ce2"
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
