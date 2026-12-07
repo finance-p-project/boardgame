@@ -67,9 +67,8 @@ class Demo:
         return self.game.weights()[0, p]
 
     def max_stock_weight(self, stock: int) -> float:
-        """현금 한도 안에서 그 종목을 최대 몇 %까지 담을 수 있나."""
-        g = self.game
-        return float((g.h[0, HUMAN, stock] + g.cash[0, HUMAN] / (1 + self.cfg.cost_rate)) / self.wealth()[HUMAN])
+        """그 종목을 최대 몇 %까지 담을 수 있나. 현금이 모자라면 다른 종목을 팔아 마련하므로 100%."""
+        return 1.0
 
     # ── 이동 단계 ───────────────────────────────────────────────────────────
     def _arrive(self, p: int, card: int) -> dict:

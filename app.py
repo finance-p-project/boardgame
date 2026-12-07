@@ -366,18 +366,17 @@ def stock_panel(d: Demo) -> None:
     html(turn_chips(d) + move_html(d.moves[-1]))
     st.markdown(f"#### 📈 {STOCK_NAMES[s]} 칸에 도착했어요")
     st.caption(f"{SECTORS[SECTOR_OF[s]]} 업종이에요. 이 칸에서는 이 종목만 사고팔 수 있어요.")
-    html(f"지금 이 종목: <b>{cur:.0%}</b> ({won(g.h[0, HUMAN, s])}) · 쓸 수 있는 현금: <b>{won(g.cash[0, HUMAN])}</b>")
+    html(f"지금 이 종목: <b>{cur:.0%}</b> ({won(g.h[0, HUMAN, s])}) · 현금: <b>{won(g.cash[0, HUMAN])}</b>")
 
     options = {"그대로 두기": None}
     for t in (0.1, 0.2, 0.3):
         if t <= mx + 1e-9 and abs(t - cur) > 0.005:
             options[f"{t:.0%}로 맞추기"] = t
-    if mx > cur + 0.005 and all(abs(mx - t) > 0.005 for t in (0.1, 0.2, 0.3)):
-        options[f"살 수 있는 만큼 ({mx:.0%})"] = mx
     if cur > 0.001:
         options["모두 팔기"] = 0.0
     choice = st.radio("어떻게 할까요?", list(options), horizontal=True, key=f"sq_{d.year}_{d.roll}")
-    st.caption("% = 내 전체 자산 중 이 종목에 넣는 비율. 고른 비율이 되도록 사거나 팔아요 (수수료 0.2%).")
+    st.caption("% = 내 전체 자산 중 이 종목에 넣는 비율. 현금이 모자라면 나머지 종목을 들고 있는 비율대로 "
+               "조금씩 팔아서 사고, 팔면 그 돈으로 나머지 종목을 같은 비율로 사요 (사고판 금액마다 수수료 0.2%).")
     target = options.get(choice)
     st.button("확정", type="primary", width="stretch",
               on_click=lambda: d.act_stock(None if target is None else min(target, mx)))
@@ -617,7 +616,7 @@ def final_report(d: Demo) -> None:
 def setup() -> None:
     st.title("🎲 같은 시장, 다른 선택")
     st.markdown("가상의 주식 10종목으로 하는 투자 보드게임이에요. "
-                "**AI 3명과 같은 시장에서** 누가 돈을 더 많이 불리는지 겨뤄요. 시작 자금은 모두 1,000만 원.")
+                "**AI 3명과 같은 시장에서** 누가 돈을 더 많이 불리는지 겨뤄요. 모두 1,000만 원어치를 10종목에 10%씩 똑같이 나눠 들고 시작해요.")
 
     st.markdown("#### 이렇게 해요")
     c = st.columns(3)

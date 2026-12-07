@@ -33,8 +33,9 @@ class Game:
         self.cfg, self.scn = cfg, scn
         B, P = scn.n_games, scn.n_players
         self.B, self.P = B, P
-        self.h = np.zeros((B, P, N_STOCKS))           # 종목별 보유액
-        self.cash = np.full((B, P), cfg.start_cash)
+        # 시작: 수수료 없이 이미 10종목을 똑같이(10%씩) 들고 있다. 현금 0.
+        self.h = np.full((B, P, N_STOCKS), cfg.start_cash / N_STOCKS)  # 종목별 보유액
+        self.cash = np.zeros((B, P))
         self.year, self.half = 0, 0
         self.ret_hist = np.zeros((B, 2, N_STOCKS))    # 최근 2개 반기 수익률 ([:,0]이 가장 최근)
         self.revealed = np.zeros((B, N_STOCKS))       # 올해 공개된 사건 효과 합계
@@ -70,22 +71,44 @@ class Game:
         return card
 
     def trade_stock(self, p: int, stock, frac, mask=None) -> None:
-        """주식 칸: 종목 하나를 자산의 frac 비중으로 맞춘다. 차액은 현금. 살 때는 현금 한도 안에서."""
-        rate = self.cfg.cost_rate
+        """주식 칸: 종목 하나를 자산의 frac 비중으로 맞춘다.
+
+        살 때: 현금을 먼저 쓰고, 모자라면 나머지 종목을 지금 들고 있는 비율대로 조금씩 팔아 마련한다.
+        팔 때: 판 돈으로 나머지 종목을 같은 비율대로 산다 (나머지 종목이 하나도 없으면 현금).
+        그래서 나머지 종목끼리의 비중 관계는 그대로다. 사고판 모든 금액에 수수료가 붙는다.
+        """
         b = np.arange(self.B)
         stock = np.asarray(stock)
-        hi = self.h[b, p, stock]
-        cash = self.cash[:, p]
-        delta = np.asarray(frac) * (cash + self.h[:, p].sum(-1)) - hi
-        buy = np.clip(delta, 0.0, cash / (1.0 + rate))
-        sell = np.clip(-delta, 0.0, hi)
+        h, cash = self.h[:, p], self.cash[:, p]
+        W = cash + h.sum(-1)
+        w, c = h / W[:, None], cash / W
+        wi = w[b, stock]
+        others = w.copy()
+        others[b, stock] = 0.0
+        O = others.sum(-1)
+        f = np.clip(np.asarray(frac, dtype=float), 0.0, 1.0)
+        f = np.minimum(f, wi + c + O)
+        need = np.maximum(f - wi, 0.0)                      # 더 사야 하는 비중
+        free = np.maximum(wi - f, 0.0)                      # 팔아서 생기는 비중
+        from_cash = np.minimum(c, need)
+        from_others = need - from_cash
+        has = O > 1e-12
+        safe_O = np.where(has, O, 1.0)
+        scale = np.where(has, 1.0 + (free - from_others) / safe_O, 1.0)
+        target = others * scale[:, None]
+        target[b, stock] = f
         if mask is not None:
-            buy, sell = buy * mask, sell * mask
-        cost = rate * (buy + sell)
-        self.h[b, p, stock] = hi + buy - sell
-        self.cash[:, p] = cash + sell - buy - cost
-        self._period_cost[b, p, stock] += cost
-        self.cost_total[:, p] += cost
+            m = np.asarray(mask, dtype=bool)
+            target = np.where(m[:, None], target, w)
+        # 현금은 rebalance_calc가 (자산 − 목표 보유액)으로 정한다: 산 만큼 줄고, 나머지 종목이 없을 때 판 돈만 남는다
+        new_h, new_cash, cost = rebalance_calc(h, cash, target, self.cfg.cost_rate)
+        if mask is not None:
+            new_h = np.where(m[:, None], new_h, h)
+            new_cash = np.where(m, new_cash, cash)
+            cost = np.where(m[:, None], cost, 0.0)
+        self.h[:, p], self.cash[:, p] = new_h, new_cash
+        self._period_cost[:, p] += cost
+        self.cost_total[:, p] += cost.sum(-1)
 
     # ── 조정 기회 ───────────────────────────────────────────────────────────
     def rebalance(self, p: int, w) -> None:
