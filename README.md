@@ -8,12 +8,21 @@
 ## 실행
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # 앱만 돌리려면 requirements.txt
 python -m pytest                      # 검산·재현성·시연 한 판 테스트
 python -m boardgame.experiments       # 학습 → 1,000판 비교 → results/REPORT.md (학습된 모델이 있으면 평가만)
 python -m boardgame.experiments --quick   # 작은 규모로 전체 흐름 점검
 streamlit run app.py                  # 시연용 게임 (사람 1 + AI 3)
 ```
+
+## 배포 (Streamlit Community Cloud)
+
+1. https://share.streamlit.io 에 GitHub 계정으로 로그인
+2. **Create app** → 이 레포, 브랜치 `main`, 파일 `app.py` 선택
+3. Advanced settings에서 Python 3.12 선택 후 Deploy
+
+`requirements.txt`(앱 실행용, CPU 전용 PyTorch)와 `.streamlit/config.toml`(밝은 테마)을 자동으로 읽는다.
+학습된 모델 `models/main/`이 레포에 들어 있어야 AI가 학습된 상태로 둔다. `main`에 push하면 다시 배포된다.
 
 전체 실험은 모델 33개를 학습한다 (16코어에서 약 10분). 다시 학습하려면 `models/`를 지운다.
 

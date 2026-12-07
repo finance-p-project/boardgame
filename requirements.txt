@@ -1,6 +1,7 @@
+# Runtime deps for the demo app (app.py). Streamlit Community Cloud installs this file.
+# PyTorch is pinned to the CPU-only build; the default build pulls GPU libraries (several GB).
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.5.1+cpu
 numpy>=1.26
 pandas>=2.0
-torch>=2.2
-matplotlib>=3.8
 streamlit>=1.49
-pytest>=8.0
