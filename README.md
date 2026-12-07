@@ -19,10 +19,10 @@ streamlit run app.py                  # 시연용 게임 (사람 1 + AI 3)
 
 1. https://share.streamlit.io 에 GitHub 계정으로 로그인
 2. **Create app** → 이 레포, 브랜치 `main`, 파일 `app.py` 선택
-3. Advanced settings에서 Python 3.12 선택 후 Deploy
+3. Deploy (Python 버전은 기본값이면 된다)
 
-`requirements.txt`(앱 실행용, CPU 전용 PyTorch)와 `.streamlit/config.toml`(밝은 테마)을 자동으로 읽는다.
-학습된 모델 `models/main/`이 레포에 들어 있어야 AI가 학습된 상태로 둔다. `main`에 push하면 다시 배포된다.
+`requirements.txt`(앱 실행용: numpy·pandas·streamlit, PyTorch 없음)와 `.streamlit/config.toml`(밝은 테마)을 자동으로 읽는다.
+시연 앱은 학습된 정책을 numpy로 돌린다(`boardgame/infer.py`가 `models/main/*.npz`를 읽음). 학습할 때 `.pt`와 함께 자동으로 저장된다. `main`에 push하면 다시 배포된다.
 
 전체 실험은 모델 33개를 학습한다 (16코어에서 약 10분). 다시 학습하려면 `models/`를 지운다.
 

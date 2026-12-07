@@ -1,4 +1,5 @@
 # Training, experiments and tests:  pip install -r requirements-dev.txt
 -r requirements.txt
+torch>=2.2
 matplotlib>=3.8
 pytest>=8.0

@@ -14,9 +14,9 @@ from .config import (
     GameConfig, describe_card,
 )
 from .engine import Game
-from .policy import AgentPolicy
+from .infer import NumpyAgent, NumpyPolicy
 from .scenario import generate
-from .strategies import AgentStrategy, EqualWeight, ai_turn
+from .strategies import EqualWeight, ai_turn
 
 MODELS = Path(__file__).resolve().parent.parent / "models" / "main"
 PLAYERS = ("나", "① 동일 비중", "② 개별 보상 AI", "③ 공동 보상 AI")
@@ -29,8 +29,9 @@ def square_name(sq: int) -> str:
 
 
 def load_policy(mode: str, model_seed: int, models_dir: Path = MODELS):
-    path = models_dir / f"{mode}_s{model_seed}.pt"
-    return (AgentPolicy.load(path), True) if path.exists() else (AgentPolicy(), False)
+    """학습된 가중치(.npz)를 PyTorch 없이 읽는다. 없으면 학습 전 정책(= 동일 비중에서 출발)."""
+    path = models_dir / f"{mode}_s{model_seed}.npz"
+    return (NumpyPolicy.load(path), True) if path.exists() else (NumpyPolicy.untrained(), False)
 
 
 class Demo:
@@ -44,7 +45,7 @@ class Demo:
         ind, ok1 = load_policy("individual", model_seed, models_dir)
         joint, ok2 = load_policy("joint", model_seed, models_dir)
         self.trained = ok1 and ok2
-        self.strats = [None, EqualWeight(), AgentStrategy(ind, PLAYERS[2]), AgentStrategy(joint, PLAYERS[3])]
+        self.strats = [None, EqualWeight(), NumpyAgent(ind), NumpyAgent(joint)]
         self.pos = [0] * len(PLAYERS)
         self.phase, self.roll = "roll", 0
         self.moves: list[dict] = []      # 올해 이동 기록 (사람·AI 모두)

@@ -9,25 +9,8 @@ import torch
 from torch import nn
 
 from .config import N_SECTORS, N_STOCKS, SECTOR_OF
-from .engine import Game
 
-OBS_DIM = 2 * N_STOCKS + N_STOCKS + N_STOCKS + 3  # 수익률 20 + 사건 10 + 비중 10 + 현금·남은 연수·단계
-MOVE_PHASE, REBALANCE_PHASE = 0.0, 1.0
-SQUARE_BASE = math.log(0.1 / 0.9)  # 주식 칸 목표 비중의 출발점 = 10%
-
-
-def build_obs(game: Game, p: int, phase: float) -> np.ndarray:
-    """에이전트가 보는 정보 [B, OBS_DIM]. 미래 수익률은 들어가지 않는다."""
-    B = game.B
-    W = game.wealth()[:, p]
-    return np.concatenate([
-        game.ret_hist.reshape(B, -1) * 3.0,            # 종목별 최근 2개 반기 수익률
-        game.revealed * 5.0,                           # 이번 해에 공개된 사건 카드의 종목별 효과
-        game.h[:, p] / W[:, None],                     # 현재 비중
-        (game.cash[:, p] / W)[:, None],                # 현금 비율
-        np.full((B, 1), (game.cfg.years - game.year) / 10.0),  # 남은 연수
-        np.full((B, 1), phase),                        # 이동 단계인지 조정 기회인지
-    ], axis=1).astype(np.float32)
+from .obs import MOVE_PHASE, OBS_DIM, REBALANCE_PHASE, SQUARE_BASE, build_obs  # noqa: F401 (다른 모듈 호환)
 
 
 class AgentPolicy(nn.Module):
@@ -59,6 +42,12 @@ class AgentPolicy(nn.Module):
     def save(self, path, **meta) -> None:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         torch.save({"state": self.state_dict(), "hidden": self.hidden, "meta": meta}, path)
+        self.export_npz(Path(path).with_suffix(".npz"))
+
+    def export_npz(self, path) -> None:
+        """시연 앱용 가중치 파일. boardgame.infer가 PyTorch 없이 읽는다."""
+        sd = {k: v.detach().cpu().numpy() for k, v in self.state_dict().items() if k != "sector"}
+        np.savez(path, z_bound=self.z_bound, u_bound=self.u_bound, **sd)
 
     @staticmethod
     def load(path) -> "AgentPolicy":
