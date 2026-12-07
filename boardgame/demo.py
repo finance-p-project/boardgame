@@ -15,6 +15,7 @@ from .config import (
 )
 from .engine import Game
 from .infer import NumpyAgent, NumpyPolicy
+from .realdata import REAL_NAMES, real_scenario, real_years
 from .scenario import generate
 from .strategies import EqualWeight, ai_turn
 
@@ -37,10 +38,19 @@ def load_policy(mode: str, model_seed: int, models_dir: Path = MODELS):
 class Demo:
     """phase: roll → (act) → ai(AI 3명이 한 명씩) → … → settle1 → rebalance → ai_rebalance → yearend → … → final"""
 
-    def __init__(self, years: int = 5, seed: int = 1, model_seed: int = 0, models_dir: Path = MODELS):
+    def __init__(self, years: int = 5, seed: int = 1, model_seed: int = 0, models_dir: Path = MODELS,
+                 real: bool = False):
+        """real=True: 코스피 10종목의 실제 반기 수익률(2018~2025, 8년)로 진행한다. 사건 카드는 없다."""
+        self.real = real
+        if real:
+            years = real_years()
         self.cfg = GameConfig(years=years)
         self.seed = seed
-        scn = generate(self.cfg, [seed], n_players=len(PLAYERS), shared_dice=False)
+        self.names = REAL_NAMES if real else STOCK_NAMES
+        if real:
+            scn = real_scenario(self.cfg, seed, len(PLAYERS))
+        else:
+            scn = generate(self.cfg, [seed], n_players=len(PLAYERS), shared_dice=False)
         self.game = Game(self.cfg, scn)
         ind, ok1 = load_policy("individual", model_seed, models_dir)
         joint, ok2 = load_policy("joint", model_seed, models_dir)
@@ -115,7 +125,7 @@ class Demo:
         mv = self.moves[-1]
         if choice == "buy":
             self.game.rebalance(HUMAN, np.eye(N_STOCKS)[[stock]])
-            mv["note"] = f"🔥 전 재산을 {STOCK_NAMES[stock]}에 걸었어요"
+            mv["note"] = f"🔥 전 재산을 {self.names[stock]}에 걸었어요"
         elif choice == "sell":
             self.game.rebalance(HUMAN, np.zeros((1, N_STOCKS)))
             mv["note"] = "🧊 전부 팔고 현금으로 바꿨어요"
