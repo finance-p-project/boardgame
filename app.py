@@ -88,6 +88,11 @@ CSS = """<style>
 
 
 # ── 작은 도우미 ─────────────────────────────────────────────────────────────
+# 이번 실행에서 쓰는 종목 이름과 시장 종류 (main()이 게임에 맞게 정한다)
+NAMES = STOCK_NAMES
+REAL = False
+
+
 def won(x: float) -> str:
     return f"{x / 10_000:,.0f}만 원"
 
@@ -234,12 +239,14 @@ def board_html(d: Demo, info: bool = True) -> str:
         if t == STOCK:
             sec = SECTOR_OF[s]
             cls, style = "stock", f"--c:{SECTOR_COLOR[sec]};--edge:{SECTOR_DARK[sec]}"
-            body = f"{STOCK_NAMES[s]}<div class='sec'>{SECTORS[sec]}</div>"
+            body = f"{NAMES[s]}<div class='sec'>{SECTORS[sec]}</div>"
         else:
             cls = {EVENT: "event", ALLIN: "allin", START: "start"}.get(t, "blank")
             style = ""
             icon = {START: "🚩", EVENT: "📰", ALLIN: "🔥"}.get(t, "")
             label = {START: "출발", EVENT: "뉴스", ALLIN: "올인 찬스"}.get(t, "빈 칸")
+            if REAL and t == EVENT:
+                icon, label = "📰", "실제 뉴스"
             body = f"<div class='ic'>{icon}</div>{label}"
         toks = "".join(f"<span style='background:{PLAYER_COLOR[p]}'>{PLAYER_TAG[p]}</span>"
                        for p in range(len(PLAYERS)) if d.pos[p] == i)
@@ -278,7 +285,7 @@ def place_name(sq: int) -> str:
     t = SQUARE_TYPE[sq]
     if t == STOCK:
         s = SQUARE_STOCK[sq]
-        return f"📈 {STOCK_NAMES[s]} ({SECTORS[SECTOR_OF[s]]})"
+        return f"📈 {NAMES[s]} ({SECTORS[SECTOR_OF[s]]})"
     return {EVENT: "📰 뉴스 칸", ALLIN: "🔥 올인 찬스 칸", START: "🚩 출발 칸"}.get(t, "빈 칸")
 
 
@@ -287,7 +294,7 @@ def move_result(mv: dict) -> tuple[str, str]:
     p, sq = mv["p"], mv["square"]
     t = SQUARE_TYPE[sq]
     if t == STOCK:
-        name = STOCK_NAMES[mv["stock"]]
+        name = NAMES[mv["stock"]]
         if mv["after"] is None:
             return "어떻게 할지 고르는 중…", ""
         b, a, amt = mv["before"], mv["after"], mv["amount"]
@@ -302,6 +309,9 @@ def move_result(mv: dict) -> tuple[str, str]:
                3: "이 종목을 맡은 AI가 '계좌 전체가 벌 돈'을 생각해서 비중을 골랐어요."}.get(p, "")
         return what, why
     if t == EVENT:
+        if REAL:
+            return ("실제 시장에서는 뉴스 카드를 뽑지 않아요",
+                    "그때 실제로 있었던 뉴스는 이미 실제 주가에 들어 있어요.")
         if mv["card"] >= 0:
             return (f"뉴스가 나왔어요: <b>{describe_card(mv['card'])}</b>",
                     "뉴스는 누가 뽑았든 모든 참가자에게 똑같이 적용돼요. 상반기 결과에 반영돼요.")
@@ -364,7 +374,7 @@ def stock_panel(d: Demo) -> None:
     s = int(SQUARE_STOCK[d.square])
     cur, mx = d.weights(HUMAN)[s], d.max_stock_weight(s)
     html(turn_chips(d) + move_html(d.moves[-1]))
-    st.markdown(f"#### 📈 {STOCK_NAMES[s]} 칸에 도착했어요")
+    st.markdown(f"#### 📈 {NAMES[s]} 칸에 도착했어요")
     st.caption(f"{SECTORS[SECTOR_OF[s]]} 업종이에요. 이 칸에서는 이 종목만 사고팔 수 있어요.")
     html(f"지금 이 종목: <b>{cur:.0%}</b> ({won(g.h[0, HUMAN, s])}) · 현금: <b>{won(g.cash[0, HUMAN])}</b>")
 
@@ -391,14 +401,14 @@ def allin_panel(d: Demo) -> None:
     stock = 0
     if choice == "한 종목에 전 재산 걸기":
         stock = st.selectbox("어떤 종목에?", range(N_STOCKS), key=f"ais_{d.year}_{d.roll}",
-                             format_func=lambda i: f"{STOCK_NAMES[i]} ({SECTORS[SECTOR_OF[i]]})")
+                             format_func=lambda i: f"{NAMES[i]} ({SECTORS[SECTOR_OF[i]]})")
     code = {"넘어가기": "pass", "한 종목에 전 재산 걸기": "buy", "전부 팔고 현금으로": "sell"}[choice]
     st.button("확정", type="primary", width="stretch", on_click=lambda: d.act_allin(code, stock))
 
 
 def settle1_panel(d: Demo) -> None:
     st.markdown("#### ✅ 올해 이동이 끝났어요")
-    st.caption("이제 상반기 6개월 동안 주가가 움직여요. 올해 나온 뉴스도 이때 반영돼요.")
+    st.caption("이제 상반기 6개월 동안 주가가 움직여요." + ("" if d.real else " 올해 나온 뉴스도 이때 반영돼요."))
     st.button("📊 상반기 결과 보기", type="primary", on_click=d.settle_first, width="stretch")
 
 
@@ -412,8 +422,8 @@ def settlement_card(d: Demo, compact: bool = False) -> None:
         st.caption("반영된 뉴스: " + ", ".join(EVENT_CARDS[k][0] for k in s["events"]))
     html(f"내 자산 {pct(s['account'][HUMAN])} → <b>{won(s['wealth'][HUMAN])}</b> · 지금 <b>{r[HUMAN]}등</b>")
     b, w = int(ret.argmax()), int(ret.argmin())
-    html(f"<div class='sub' style='margin-top:4px'>가장 많이 오른 종목 {STOCK_NAMES[b]} {pct(ret[b])} · "
-         f"가장 많이 내린 종목 {STOCK_NAMES[w]} {pct(ret[w])}</div>")
+    html(f"<div class='sub' style='margin-top:4px'>가장 많이 오른 종목 {NAMES[b]} {pct(ret[b])} · "
+         f"가장 많이 내린 종목 {NAMES[w]} {pct(ret[w])}</div>")
     rows = "".join(f"<div class='prow'>{who(p)} {pct(s['account'][p])}</div>{sector_bar(s['held'][p])}"
                    for p in range(len(PLAYERS)))
     if compact:
@@ -423,7 +433,7 @@ def settlement_card(d: Demo, compact: bool = False) -> None:
         st.markdown("**누가 어떻게 담고 있었나**")
         html(rows + sector_legend())
     with st.expander("종목별 자세히 보기"):
-        df = pd.DataFrame({"종목": STOCK_NAMES, "업종": [SECTORS[i] for i in SECTOR_OF],
+        df = pd.DataFrame({"종목": list(NAMES), "업종": [SECTORS[i] for i in SECTOR_OF],
                            "수익률": [f"{x:+.1%}" for x in ret]})
         for p in range(len(PLAYERS)):
             df[f"{PLAYER_TAG[p]} 비중"] = [f"{x:.0%}" for x in s["held"][p]]
@@ -445,7 +455,7 @@ def rebalance_panel(d: Demo) -> None:
             with cols[k % 2]:
                 html(f"<div class='sub'><span class='dot' style='background:{SECTOR_COLOR[k]}'></span><b>{sec}</b></div>")
                 for i in np.flatnonzero(SECTOR_OF == k):
-                    vals[i] = st.slider(STOCK_NAMES[i], 0, 100, int(base[i]), step=5, format="%d%%",
+                    vals[i] = st.slider(NAMES[i], 0, 100, int(base[i]), step=5, format="%d%%",
                                         key=f"rb_{d.year}_{i}")
         w = vals / 100
     elif mode == "지금 그대로":
@@ -574,7 +584,7 @@ def my_account(d: Demo) -> None:
     html(sector_bar(d.weights(HUMAN)) + sector_legend())
     with st.expander("종목별로 보기"):
         w = d.weights(HUMAN)
-        st.dataframe(pd.DataFrame({"종목": STOCK_NAMES, "업종": [SECTORS[s] for s in SECTOR_OF],
+        st.dataframe(pd.DataFrame({"종목": list(NAMES), "업종": [SECTORS[s] for s in SECTOR_OF],
                                    "비중": [f"{x:.0%}" for x in w], "평가액": [won(x) for x in g.h[0, HUMAN]]}),
                      hide_index=True, width="stretch")
 
@@ -590,6 +600,10 @@ def final_report(d: Demo) -> None:
          f"({pct(W[HUMAN] / d.cfg.start_cash - 1)})로 <b>{r[HUMAN]}등</b>을 했어요.</p>")
     html(rank_cards(W, d.cfg.start_cash))
 
+    if d.real:
+        from boardgame.realdata import FIRST_YEAR
+        st.success(f"이 게임의 주가는 **{FIRST_YEAR}년 1월 ~ {FIRST_YEAR + d.cfg.years - 1}년 12월**의 실제 코스피 "
+                   f"주가였어요. 1년차 = {FIRST_YEAR}년, {d.cfg.years}년차 = {FIRST_YEAR + d.cfg.years - 1}년이에요.")
     st.markdown(f"#### 📈 {d.cfg.years}년 동안 자산이 이렇게 변했어요 (만 원)")
     t = np.arange(rep["path"].shape[0]) / 2
     st.line_chart(pd.DataFrame(rep["path"] / 10_000, index=pd.Index(t, name="연차"), columns=PLAYERS),
@@ -607,6 +621,9 @@ def final_report(d: Demo) -> None:
         for tab, p in zip(st.tabs(list(PLAYERS)), range(len(PLAYERS))):
             sec = pd.DataFrame(rep["alloc"][:, p] @ SECTOR_ONEHOT * 100, index=half, columns=SECTORS)
             tab.bar_chart(sec, color=list(SECTOR_COLOR), stack=True, y_label="비중 (%)")
+    if d.real:
+        st.caption("실제 주가는 Yahoo Finance 수정주가(배당·분할 반영)를 반기마다 묶은 값이에요. "
+                   "AI는 가상 시장에서 학습했고, 실제 주가는 이 게임에서 처음 봐요.")
     st.info("한 판의 결과는 운에 크게 좌우돼요. 전략의 진짜 비교는 같은 판 1,000번을 돌린 실험"
             "(results/REPORT.md)에서 해요.")
     st.button("🔁 새 게임", type="primary", on_click=lambda: st.session_state.pop("demo", None))
@@ -615,7 +632,7 @@ def final_report(d: Demo) -> None:
 # ── 시작 화면 ───────────────────────────────────────────────────────────────
 def setup() -> None:
     st.title("🎲 같은 시장, 다른 선택")
-    st.markdown("가상의 주식 10종목으로 하는 투자 보드게임이에요. "
+    st.markdown("주식 10종목으로 하는 투자 보드게임이에요. "
                 "**AI 3명과 같은 시장에서** 누가 돈을 더 많이 불리는지 겨뤄요. 모두 1,000만 원어치를 10종목에 10%씩 똑같이 나눠 들고 시작해요.")
 
     st.markdown("#### 이렇게 해요")
@@ -627,7 +644,7 @@ def setup() -> None:
     with c[1].container(border=True):
         st.markdown("**2. 🧺 돈 나눠 담기**")
         st.caption("1년에 한 번, 10종목에 얼마씩 담을지 다시 정해요. "
-                   "같은 업종(예: 반도체 3종목)은 함께 오르내리는 경향이 있어요.")
+                   "같은 업종(예: 반도체 2종목)은 함께 오르내리는 경향이 있어요.")
     with c[2].container(border=True):
         st.markdown("**3. 🏆 순위**")
         st.caption("마지막 해에 자산이 가장 많은 사람이 이겨요. 사고팔 때마다 수수료 0.2%가 붙어요.")
@@ -639,14 +656,26 @@ def setup() -> None:
             html(f"<b>{who(p)}</b>")
             st.caption(PLAYER_DESC[p])
 
+    st.markdown("#### 시장")
+    market = st.radio("시장", ("가상 시장", "실제 시장 (코스피 10종목)"), horizontal=True,
+                      label_visibility="collapsed")
+    real = market.startswith("실제")
+    if real:
+        st.caption("2017년 말 시가총액 상위 10종목(삼성전자, SK하이닉스 등)의 실제 주가로 8년을 둬요. "
+                   "몇 년도인지는 게임이 끝나면 알려줘요. 뉴스는 실제 주가에 이미 들어 있어 카드를 뽑지 않아요.")
+    else:
+        st.caption("가상의 10종목과 가상의 주가로 둬요. 판 번호마다 주가와 뉴스가 달라요.")
     st.markdown("#### 게임 길이")
-    years = st.radio("게임 길이", list(YEAR_OPTIONS), index=1, horizontal=True, label_visibility="collapsed")
+    years = st.radio("게임 길이", list(YEAR_OPTIONS), index=1, horizontal=True, label_visibility="collapsed",
+                     disabled=real)
+    if real:
+        st.caption("실제 시장은 2018~2025년, 8년으로 정해져 있어요.")
     with st.expander("고급 설정"):
         seed = st.number_input("판 번호 (같은 번호 = 같은 주사위·뉴스·주가)", 0, 999_999, 2026)
         model_seed = st.number_input("AI 모델 번호", 0, 4, 0)
 
     def start():
-        st.session_state.demo = Demo(YEAR_OPTIONS[years], int(seed), int(model_seed))
+        st.session_state.demo = Demo(YEAR_OPTIONS[years], int(seed), int(model_seed), real=real)
 
     st.button("게임 시작 ▶", type="primary", on_click=start, width="stretch")
 
@@ -682,6 +711,8 @@ def game(d: Demo) -> None:
     html(board_html(d, info=False))
     year = d.year if d.phase == "yearend" else min(d.year + 1, d.cfg.years)
     news = " · ".join(f"📰 {describe_card(k)}" for k in d.events) or "올해 뉴스는 아직 없어요"
+    if d.real:
+        news = "📈 실제 코스피 주가로 진행 중 (몇 년도인지는 게임이 끝나면 알려줘요)"
     with st.container(key="hud"):
         wide = "<span class='wide-hud'></span>" if d.phase in ("rebalance", "ai_rebalance") else ""
         html(f"<div class='hudtop'><span class='y'>{year}년차 <small>/ {d.cfg.years}년</small></span>"
@@ -693,8 +724,10 @@ def game(d: Demo) -> None:
 
 
 def main() -> None:
+    global NAMES, REAL
     html(CSS)
     d = st.session_state.get("demo")
+    NAMES, REAL = (d.names, d.real) if d is not None else (STOCK_NAMES, False)
     if d is None:
         setup()
     elif d.phase == "final":

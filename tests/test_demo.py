@@ -58,7 +58,7 @@ def test_app_full_game():
 
     at = AppTest.from_file(APP, default_timeout=60).run()
     assert not at.exception
-    at.radio[0].set_value("3년 · 짧게")
+    next(r for r in at.radio if r.label == "게임 길이").set_value("3년 · 짧게")
     next(b for b in at.button if b.proto.type == "primary").click().run()
     for _ in range(200):
         assert not at.exception, at.exception
@@ -78,7 +78,7 @@ def test_app_choices_change_the_game():
     from streamlit.testing.v1 import AppTest
 
     at = AppTest.from_file(APP, default_timeout=60).run()
-    at.radio[0].set_value("3년 · 짧게")
+    next(r for r in at.radio if r.label == "게임 길이").set_value("3년 · 짧게")
     next(b for b in at.button if b.proto.type == "primary").click().run()
     for _ in range(20):
         if at.session_state.demo.phase == "rebalance":
