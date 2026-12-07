@@ -69,19 +69,15 @@ CSS = """<style>
 .lgs{margin-top:10px;font-size:12px;line-height:2}
 .turn{border-left:6px solid #ccc;background:#fafafa;border-radius:8px;padding:10px 14px;margin:6px 0;color:#191919}
 .turn .dice{display:flex;gap:14px;padding:8px 4px 6px}
-/* 🎲 이모지처럼 생긴 입체 주사위: 흰 몸체, 보라 눈, 1은 빨간 눈. 앞면이 나온 눈. */
-.dw{display:inline-flex;gap:var(--g,12px);perspective:500px;vertical-align:middle}
-.die{--s:40px;width:var(--s);height:var(--s);position:relative;transform-style:preserve-3d;
-  transform:rotateX(-24deg) rotateY(-34deg);margin:calc(var(--s)*.12) calc(var(--s)*.18)}
-.die .fc{position:absolute;inset:0;border-radius:20%;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);
-  padding:13%;background:linear-gradient(150deg,#ffffff 0%,#f1eff8 60%,#e2deef 100%);
-  box-shadow:inset 0 0 0 1px #d9d4ea}
-.die .f1{transform:translateZ(calc(var(--s)/2))}
-.die .f2{transform:rotateX(90deg) translateZ(calc(var(--s)/2));filter:brightness(1.02)}
-.die .f3{transform:rotateY(90deg) translateZ(calc(var(--s)/2));filter:brightness(.86)}
-.die i{width:72%;height:72%;border-radius:50%;place-self:center;
-  background:radial-gradient(circle at 35% 35%,#7a5bd0,#3f2a8c)}
-.die i.one{width:88%;height:88%;background:radial-gradient(circle at 35% 35%,#ff7a9a,#d92f5a)}
+/* 🎲 이모지 색감의 평면 주사위: 흰 면에 보라 눈, 1은 빨간 눈. */
+.dw{display:inline-flex;gap:var(--g,10px);vertical-align:middle}
+.die{--s:40px;width:var(--s);height:var(--s);border-radius:22%;display:grid;
+  grid-template:repeat(3,1fr)/repeat(3,1fr);padding:11%;box-sizing:border-box;
+  background:linear-gradient(160deg,#ffffff 0%,#f4f1fb 70%,#e9e4f6 100%);
+  box-shadow:0 0 0 1px #ddd6ef,0 2px 4px rgba(74,50,160,.18)}
+.die i{width:100%;height:100%;border-radius:50%;place-self:center;
+  background:radial-gradient(circle at 40% 35%,#8a6be0,#4a32a0)}
+.die i.one{transform:scale(1.7);background:radial-gradient(circle at 40% 35%,#ff6f8e,#d8204f)}
 .turn .res{font-size:15px;margin-top:6px}.turn .why{font-size:12px;color:#666;margin-top:4px}
 .mrow{font-size:13px;padding:5px 0;border-bottom:1px solid #eee;color:#191919}
 .mrow .dw{--g:4px;margin:0 2px}
@@ -315,18 +311,10 @@ def move_result(mv: dict) -> tuple[str, str]:
     return "아무 일도 없는 칸이에요", ""
 
 
-def die_face(n: int, cls: str) -> str:
-    pips = "".join(f"<i class='{'one' if n == 1 else ''}' style='grid-area:{r}/{c}'></i>" for r, c in PIPS[n])
-    return f"<div class='fc {cls}'>{pips}</div>"
-
-
 def die_html(n: int, size: int = 40) -> str:
-    """입체 주사위 하나. 앞면 = 나온 눈, 위·옆면은 실제 주사위처럼 맞닿을 수 있는 눈(마주 보는 면의 합 7)."""
-    order = (2, 3, 4, 5, 6, 1)  # 빨간 1은 앞면(나온 눈)에만 보이게 위·옆면에는 되도록 쓰지 않는다
-    top = next(t for t in order if t not in (n, 7 - n))
-    side = next(t for t in order if t not in (n, 7 - n, top, 7 - top))
-    return (f"<div class='die' style='--s:{size}px' title='{n}'>"
-            f"{die_face(top, 'f2')}{die_face(side, 'f3')}{die_face(n, 'f1')}</div>")
+    """평면 주사위 하나 (나온 눈만)."""
+    pips = "".join(f"<i class='{'one' if n == 1 else ''}' style='grid-area:{r}/{c}'></i>" for r, c in PIPS[n])
+    return f"<div class='die' style='--s:{size}px' title='{n}'>{pips}</div>"
 
 
 def dice_html(a: int, b: int, size: int = 40) -> str:
