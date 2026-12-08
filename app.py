@@ -78,6 +78,8 @@ CSS = """<style>
 .die i{width:100%;height:100%;border-radius:50%;place-self:center;
   background:radial-gradient(circle at 40% 35%,#8a6be0,#4a32a0)}
 .die i.one{transform:scale(1.7);background:radial-gradient(circle at 40% 35%,#ff6f8e,#d8204f)}
+.turn .arrive{display:inline-block;margin-top:4px;padding:3px 10px;border-radius:999px;font-size:15px;
+  background:color-mix(in srgb,var(--c) 14%,#fff);border:2px solid var(--c);color:#191919}
 .turn .res{font-size:15px;margin-top:6px}.turn .why{font-size:12px;color:#666;margin-top:4px}
 .mrow{font-size:13px;padding:5px 0;border-bottom:1px solid #eee;color:#191919}
 .mrow .dw{--g:4px;margin:0 2px}
@@ -215,6 +217,25 @@ STAGE_CSS = """<style>
 .pp.tl .rank,.pp.tr .rank{top:.4cqw}.pp.bl .rank,.pp.br .rank{bottom:.4cqw}
 .pp.me .body{box-shadow:inset 0 0 0 .3cqw #ffd54f}
 .pp.now .ava{box-shadow:0 0 0 .4cqw #ffd54f,0 0 1.5cqw .4cqw #ffd54f}
+/* 이동: 말이 한 칸씩 뛰고, 지나온 칸에 발자국, 도착 칸은 반짝인다 */
+.tile.trail::after{content:'';position:absolute;inset:0;background:var(--tc);opacity:.28}
+.tile.trail.go::after{opacity:0;animation:trailIn .25s var(--d) forwards}
+@keyframes trailIn{to{opacity:.28}}
+.tile.land{z-index:3;animation:landPulse 1.1s ease-in-out var(--d,0s) infinite}
+@keyframes landPulse{0%,100%{box-shadow:0 0 0 .35cqw var(--fc),.3cqw .3cqw 0 var(--edge,#0003)}
+  50%{box-shadow:0 0 0 .35cqw var(--fc),0 0 2.2cqw 1cqw var(--fc)}}
+.tile .flag{position:absolute;left:.25cqw;bottom:.25cqw;background:var(--fc);color:#fff;font-size:1.05cqw;
+  font-weight:800;border-radius:.4cqw;padding:.05cqw .35cqw;box-shadow:0 0 0 .12cqw #fff}
+.tile.go .flag{opacity:0;animation:appear .2s var(--d) forwards}
+.hop{place-self:center;width:3.4cqw;height:3.4cqw;border-radius:50%;background:var(--c);border:.3cqw solid #fff;
+  box-shadow:0 .4cqw .8cqw #0007;color:#fff;font-size:1.3cqw;font-weight:800;display:flex;align-items:center;
+  justify-content:center;z-index:6;opacity:0;pointer-events:none;animation:hop var(--t) ease-out var(--d) forwards}
+.hop.last{animation:hopLast var(--t) ease-out var(--d) forwards,fadeOut .4s ease-in calc(var(--d) + 1.4s) forwards}
+@keyframes hop{0%{opacity:1;transform:scale(.7)}50%{opacity:1;transform:scale(1.45)}95%{opacity:1;transform:scale(1)}100%{opacity:0}}
+@keyframes hopLast{0%{opacity:1;transform:scale(.7)}50%{opacity:1;transform:scale(1.7)}100%{opacity:1;transform:scale(1.15)}}
+@keyframes fadeOut{to{opacity:0}}
+@keyframes appear{to{opacity:1}}
+.tile .tk span.late{opacity:0;animation:appear .2s var(--d) forwards}
 </style>"""
 
 
@@ -229,9 +250,23 @@ def grid_cell(i: int) -> tuple[int, int]:
     return 7, i - 17
 
 
-def board_html(d: Demo, info: bool = True) -> str:
-    """비스듬히 기울인 마름모 보드 + 네 모서리 참가자 판."""
+HOP = 0.17  # 말이 한 칸 뛰는 시간(초)
+
+
+def board_html(d: Demo, info: bool = True, anim: bool = False) -> str:
+    """비스듬히 기울인 마름모 보드 + 네 모서리 참가자 판.
+
+    방금 움직인 참가자가 있으면 지나온 칸(발자국)과 도착 칸을 표시한다.
+    anim=True면 말이 출발 칸부터 한 칸씩 뛰어 도착하는 애니메이션을 한 번 보여준다.
+    """
     focus = d.moves[-1]["p"] if d.phase == "ai" and d.moves else HUMAN  # 방금 움직인 참가자
+    mv = d.moves[-1] if d.phase in ("act", "ai") and d.moves else None
+    path, arrive = [], 0.0
+    if mv is not None:
+        steps = sum(mv["dice"])
+        path = [(mv["square"] - steps + k) % N_SQUARES for k in range(1, steps + 1)]
+        arrive = steps * HOP if anim else 0.0
+    mover_color = PLAYER_COLOR[mv["p"]] if mv else ""
     tiles = []
     for i in range(N_SQUARES):
         r, c = grid_cell(i)
@@ -248,13 +283,27 @@ def board_html(d: Demo, info: bool = True) -> str:
             if REAL and t == EVENT:
                 icon, label = "📰", "실제 뉴스"
             body = f"<div class='ic'>{icon}</div>{label}"
-        toks = "".join(f"<span style='background:{PLAYER_COLOR[p]}'>{PLAYER_TAG[p]}</span>"
+        toks = "".join(f"<span class='{'late' if anim and mv and p == mv['p'] else ''}' "
+                       f"style='background:{PLAYER_COLOR[p]};--d:{arrive + 1.4:.2f}s'>{PLAYER_TAG[p]}</span>"
                        for p in range(len(PLAYERS)) if d.pos[p] == i)
+        if mv is not None and i in path[:-1]:
+            cls += " trail" + (" go" if anim else "")
+            style += f";--tc:{mover_color};--d:{(path.index(i) + 1) * HOP:.2f}s"
         if d.pos[focus] == i:
             cls += " focus"
             style += f";--fc:{PLAYER_COLOR[focus]}"
+            if mv is not None:
+                cls += " land" + (" go" if anim else "")
+                style += f";--d:{arrive:.2f}s"
+                body = "<div class='flag'>📍 도착</div>" + body
         tiles.append(f"<div class='tile {cls}' style='grid-row:{r};grid-column:{c};{style}'>{body}"
                      f"<div class='tk'>{toks}</div></div>")
+    if anim and mv is not None:  # 출발 칸부터 한 칸씩 뛰는 말
+        for k, sq in enumerate(path):
+            r, c = grid_cell(sq)
+            last = " last" if k == len(path) - 1 else ""
+            tiles.append(f"<div class='hop{last}' style='grid-row:{r};grid-column:{c};--c:{mover_color};"
+                         f"--t:{HOP:.2f}s;--d:{k * HOP:.2f}s'>{PLAYER_TAG[mv['p']]}</div>")
 
     year = d.year if d.phase == "yearend" else min(d.year + 1, d.cfg.years)  # 결과 화면에서는 방금 끝난 해
     news = "".join(f"<div class='nw'>📰 {describe_card(k)}</div>" for k in d.events) \
@@ -341,7 +390,8 @@ def move_html(mv: dict, big: bool = True) -> str:
     return (f"<div class='turn' style='border-left-color:{PLAYER_COLOR[p]}'>"
             f"<div><b>{who(p)}</b> 주사위</div>"
             f"<div class='dice'>{dice_html(a, b, 40)}</div>"
-            f"<div class='sub'>{a} + {b} = {a + b}칸 이동 → <b>{place_name(mv['square'])}</b></div>"
+            f"<div class='sub'>{a} + {b} = {a + b}칸 이동</div>"
+            f"<div class='arrive' style='--c:{PLAYER_COLOR[p]}'>📍 <b>{place_name(mv['square'])}</b>에 도착</div>"
             f"<div class='res'>{what}</div>" + (f"<div class='why'>💡 {why}</div>" if why else "") + "</div>")
 
 
@@ -691,6 +741,9 @@ FULLSCREEN_CSS = """<style>
   width:min(380px,29vw);max-height:46vh;overflow-y:auto;background:#ffffffe8;border-radius:14px;
   padding:10px 14px 4px;box-shadow:0 10px 28px #1c2b3a33;backdrop-filter:blur(4px)}
 .st-key-hud:has(.wide-hud){width:min(600px,46vw);max-height:72vh}
+/* 방금 도착한 칸을 가리지 않게: 도착 칸이 보드 위쪽이면 카드를 아래로, 아래쪽이면 위로 비킨다 */
+.st-key-hud:has(.hud-low){top:63%;max-height:42vh}
+.st-key-hud:has(.hud-high){top:42%;max-height:42vh}
 .st-key-hud [data-testid="stVerticalBlock"]{gap:.45rem}
 .st-key-hud h4{font-size:17px !important;padding:2px 0 !important}
 .st-key-hud .chips{display:none}
@@ -708,13 +761,19 @@ FULLSCREEN_CSS = """<style>
 def game(d: Demo) -> None:
     """보드가 화면을 채우고, 지금 할 일은 보드 가운데 카드 하나에만 나온다."""
     html(FULLSCREEN_CSS)
-    html(board_html(d, info=False))
+    key = (d.year, len(d.moves)) if d.phase in ("act", "ai") and d.moves else None
+    anim = key is not None and st.session_state.get("_anim_key") != key  # 같은 이동은 한 번만 움직인다
+    st.session_state["_anim_key"] = key
+    html(board_html(d, info=False, anim=anim))
     year = d.year if d.phase == "yearend" else min(d.year + 1, d.cfg.years)
     news = " · ".join(f"📰 {describe_card(k)}" for k in d.events) or "올해 뉴스는 아직 없어요"
     if d.real:
         news = "📈 실제 코스피 주가로 진행 중 (몇 년도인지는 게임이 끝나면 알려줘요)"
     with st.container(key="hud"):
         wide = "<span class='wide-hud'></span>" if d.phase in ("rebalance", "ai_rebalance") else ""
+        if key is not None:
+            r, c = grid_cell(d.moves[-1]["square"])
+            wide += "<span class='hud-low'></span>" if r + c < 8 else "<span class='hud-high'></span>"
         html(f"<div class='hudtop'><span class='y'>{year}년차 <small>/ {d.cfg.years}년</small></span>"
              f"<span class='s'>{STEPS[STEP_OF[d.phase]]}</span></div><div class='hudnews'>{news}</div>{wide}")
         if not d.trained:
