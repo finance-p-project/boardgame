@@ -130,6 +130,43 @@ def sector_bar(w) -> str:
     return f"<div class='bar'>{segs}</div>"
 
 
+def holdings_sidebar(d: Demo) -> str:
+    """오른쪽 사이드바: 참가자마다 지금 들고 있는 종목 비중을 가로 막대로 (화면이 바뀔 때마다 새 값)."""
+    focus = d.moves[-1]["p"] if d.phase == "ai" and d.moves else HUMAN
+    W = d.wealth()
+    seen: set[int] = set()
+    shade = []
+    for i in range(N_STOCKS):  # 같은 업종 두 번째 종목은 진한 색으로 구분
+        sec = int(SECTOR_OF[i])
+        shade.append(SECTOR_DARK[sec] if sec in seen else SECTOR_COLOR[sec])
+        seen.add(sec)
+    cards = ""
+    for p in range(len(PLAYERS)):
+        w = d.weights(p)
+        cash = max(0.0, 1.0 - w.sum())
+        idx = sorted(np.flatnonzero(w > 0.0005), key=lambda i: (SECTOR_OF[i], i))
+        segs = "".join(f"<i style='width:{w[i] * 100:.2f}%;background:{shade[i]}' title='{NAMES[i]} {w[i]:.0%}'></i>"
+                       for i in idx)
+        if cash > 0.0005:
+            segs += f"<i style='width:{cash * 100:.2f}%;background:{CASH_COLOR}' title='현금 {cash:.0%}'></i>"
+        top = sorted(range(N_STOCKS), key=lambda i: -w[i])[:3]
+        top_txt = " · ".join(f"<span style='color:{shade[i]}'>■</span> {NAMES[i]} {w[i]:.0%}" for i in top)
+        if w.max() - w.min() < 0.01:
+            top_txt = f"10종목 고르게 {w.mean():.0%}씩"
+        if cash >= 0.005:
+            top_txt += f" · 현금 {cash:.0%}"
+        now = " now" if p == focus and d.phase in ("act", "ai") else ""
+        cards += (f"<div class='sp{now}' style='--c:{PLAYER_COLOR[p]}'>"
+                  f"<div class='hd'>{PLAYER_AVATAR[p]} {PLAYER_NAME[p]}"
+                  f"<span class='v'>{won(W[p])} {pct(W[p] / d.cfg.start_cash - 1)}</span></div>"
+                  f"<div class='hbar'>{segs}</div><div class='top'>{top_txt}</div></div>")
+    legend = "".join(f"<span><i style='background:{c}'></i>{n}</span>"
+                     for n, c in zip(list(SECTORS) + ["현금"], list(SECTOR_COLOR) + [CASH_COLOR]))
+    return (f"<div class='side'><div class='st'>🧺 지금 들고 있는 비중</div>{cards}"
+            f"<div class='slg'>{legend}</div>"
+            "<div class='snote'>막대 = 총자산 중 각 종목 비중. 같은 업종은 같은 색, 두 번째 종목은 진한 색이에요.</div></div>")
+
+
 def sector_legend() -> str:
     names = list(SECTORS) + ["현금"]
     colors = list(SECTOR_COLOR) + [CASH_COLOR]
@@ -736,8 +773,25 @@ FULLSCREEN_CSS = """<style>
 [data-testid="stHeader"],[data-testid="stToolbar"],[data-testid="stDecoration"]{display:none !important}
 [data-testid="stMainBlockContainer"]{padding:0 !important;max-width:100% !important}
 [data-testid="stAppViewContainer"],.stApp{background:radial-gradient(ellipse at 50% 45%,#f4fbff 0%,#d7ecfa 45%,#a9d3f0 100%)}
+/* 화면 = 보드 80% + 오른쪽 비중 사이드바 20% */
+.stApp .stage{left:40vw;width:min(80vw,calc(100vh * 100 / 72))}
+.side{position:fixed;right:0;top:0;width:20vw;height:100vh;overflow-y:auto;box-sizing:border-box;z-index:40;
+  padding:14px 12px;background:linear-gradient(180deg,#1e2530,#2b3442);color:#fff;font-family:system-ui,sans-serif;
+  box-shadow:-6px 0 18px #0003}
+.side .st{font-size:15px;font-weight:800;margin-bottom:10px}
+.sp{background:#ffffff12;border-radius:10px;padding:8px 10px;margin-bottom:10px;border-left:5px solid var(--c)}
+.sp.now{box-shadow:0 0 0 2px #ffd54f,0 0 12px #ffd54f66}
+.sp .hd{display:flex;align-items:center;gap:5px;font-weight:800;font-size:14px;flex-wrap:wrap}
+.sp .hd .v{margin-left:auto;font-size:12px;font-weight:700;color:#ffd8a8}
+.sp .hbar{display:flex;height:20px;border-radius:6px;overflow:hidden;background:#ffffff22;margin:7px 0 5px}
+.sp .hbar i{display:block;height:100%;box-shadow:inset -1px 0 0 #1e2530}
+.sp .top{font-size:11.5px;color:#d5dde6;line-height:1.55}
+.side .slg{font-size:11px;color:#c9d3dd;line-height:1.9;margin-top:4px}
+.side .slg span{display:inline-block;margin-right:8px;white-space:nowrap}
+.side .slg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:3px;vertical-align:-1px}
+.side .snote{font-size:10.5px;color:#9fb0c0;margin-top:6px;line-height:1.45}
 /* 지금 할 일: 보드 가운데 떠 있는 카드 */
-.st-key-hud{position:fixed !important;left:50%;top:53%;transform:translate(-50%,-50%);z-index:50;
+.st-key-hud{position:fixed !important;left:40vw;top:53%;transform:translate(-50%,-50%);z-index:50;
   width:min(380px,29vw);max-height:46vh;overflow-y:auto;background:#ffffffe8;border-radius:14px;
   padding:10px 14px 4px;box-shadow:0 10px 28px #1c2b3a33;backdrop-filter:blur(4px)}
 .st-key-hud:has(.wide-hud){width:min(600px,46vw);max-height:72vh}
@@ -765,6 +819,7 @@ def game(d: Demo) -> None:
     anim = key is not None and st.session_state.get("_anim_key") != key  # 같은 이동은 한 번만 움직인다
     st.session_state["_anim_key"] = key
     html(board_html(d, info=False, anim=anim))
+    html(holdings_sidebar(d))
     year = d.year if d.phase == "yearend" else min(d.year + 1, d.cfg.years)
     news = " · ".join(f"📰 {describe_card(k)}" for k in d.events) or "올해 뉴스는 아직 없어요"
     if d.real:
